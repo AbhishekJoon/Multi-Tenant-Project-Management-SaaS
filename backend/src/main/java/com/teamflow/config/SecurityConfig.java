@@ -7,6 +7,7 @@ import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -53,6 +54,23 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             a ->
                 a.requestMatchers(
+                        HttpMethod.GET,
+                        "/",
+                        "/index.html",
+                        "/favicon.svg",
+                        "/assets/**",
+                        "/login",
+                        "/register",
+                        "/forgot-password",
+                        "/reset-password",
+                        "/verify-email",
+                        "/resend-confirmation",
+                        "/accept-invitation",
+                        "/auth/callback",
+                        "/workspaces",
+                        "/org/**")
+                    .permitAll()
+                    .requestMatchers(
                         "/actuator/health",
                         "/api/v1/auth/register",
                         "/api/v1/auth/login",

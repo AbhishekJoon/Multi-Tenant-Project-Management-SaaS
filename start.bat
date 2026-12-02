@@ -4,7 +4,7 @@ title TeamFlow - Start
 cd /d "%~dp0"
 
 echo Starting TeamFlow locally with Supabase...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-local.ps1" -Database Supabase -ReuseRunning
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start-supabase.ps1" -ReuseRunning
 if errorlevel 1 (
     echo.
     echo TeamFlow could not start. Check the error above.

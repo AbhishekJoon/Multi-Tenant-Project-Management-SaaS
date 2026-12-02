@@ -1,8 +1,8 @@
 # TeamFlow
 
-A multi-tenant project management SaaS built with Java 21, Spring Boot, React/TypeScript and PostgreSQL. One person can belong to several organizations with different permissions. Private projects, tasks, comments, activity and analytics enforce organization and project boundaries.
+A multi-tenant project management SaaS built with React/TypeScript and Supabase Auth, PostgreSQL and Edge Functions. One person can belong to several organizations with different permissions. Private projects, tasks, comments, activity and analytics enforce organization and project boundaries.
 
-This is an implemented modular-monolith MVP, with hardening tracked in [PROGRESS.md](PROGRESS.md). It is **not publicly deployed**. See the [verification report](docs/VERIFICATION.md) for observed results and limitations.
+The backend has migrated from Spring Boot to Supabase. Production target: **https://teamflow.abhishekjoon.com**. Releases promote through `Test` → `UAT` → `main`, with deployment built from `main`. See the [Cloudflare release guide](docs/deployment/CLOUDFLARE.md), [Supabase backend guide](docs/deployment/SUPABASE_BACKEND.md), [progress](PROGRESS.md) and [verification report](docs/VERIFICATION.md) for setup and observed validation.
 
 ## Features
 
@@ -21,15 +21,21 @@ No demo accounts or fake data are inserted. Create an account to start. Automate
 
 The screenshot comes from an isolated browser-test workspace. See [screenshots and demo workflow](docs/screenshots/README.md).
 
+## Public deployment
+
+The [Cloudflare Worker](cloudflare/worker.mjs) serves the production frontend with a same-origin `/api/v1/*` proxy to Supabase. See the [release guide](docs/deployment/CLOUDFLARE.md) and [backend requirements](docs/deployment/SUPABASE_BACKEND.md). Auth SMTP, invitation email credentials and public Auth redirects require separate configuration. The older Java production guide and Dockerfile are retained for reference.
+
 ## Start locally
 
-On this configured Windows machine, double-click `start.bat` to run with Supabase Database and Auth. It builds the backend when starting and reuses an already healthy app session. Open http://localhost:5173. Double-click `stop.bat` to stop the app; database data is retained. Both launchers work from any current directory and use the existing ignored local configuration.
+On this configured Windows machine, double-click `start.bat`, then open http://localhost:5173. It runs the React frontend and connects to the deployed Supabase backend. Java, Maven, local PostgreSQL, Mailpit and Docker are not required for normal startup. Double-click `stop.bat` to stop the frontend; Supabase remains online and data is retained. The launcher reuses a healthy session and safely replaces previously recorded Java processes when switching modes.
 
-For **Windows development without Docker**, use the [native local setup](docs/deployment/LOCAL_WINDOWS.md). On this machine, run `powershell -ExecutionPolicy Bypass -File scripts/start-local.ps1 -SkipBuild`; stop it with `scripts/stop-local.ps1`. The frontend, backend, database and development inbox run as local processes.
+Requirements: Node 24, frontend dependencies (`npm.cmd ci` inside `frontend`), and `SUPABASE_URL` in the ignored `.env.supabase.local`. The default launcher reads only the project URL; database passwords and CA certificates are no longer needed to run the app. See [setup and tests](docs/deployment/SUPABASE_BACKEND.md).
 
-For **Supabase PostgreSQL and Supabase Auth**, see [Supabase setup](docs/deployment/SUPABASE.md). Configure `.env.supabase.local` and authentication email redirects, then choose `scripts/start-local.ps1 -Database Supabase`. Spring Boot retains workspace/project authorization. The separate Local mode keeps offline development authentication.
+Supabase sends authentication emails. Workspace invitation emails use a private transactional outbox and a configured sending provider; pending delivery is shown accurately in the UI. See [email setup](docs/deployment/EMAIL_DELIVERY.md).
 
-### Docker option (for later)
+### Legacy Spring Boot / Docker option
+
+The following setup belongs to the previous Java backend. It is retained for fallback and historical tests; it is not used by `start.bat`. For native Java fallback use `scripts/start-local.ps1 -Database Supabase`; that script explicitly selects the Java API target.
 
 Requirements: Docker Desktop/Engine with Compose **2.24.4+**. Development outside Docker also requires Java 21 and Node 24; Maven is supplied by the wrapper.
 
@@ -62,9 +68,21 @@ Set-Location backend
 .\mvnw.cmd spring-boot:run
 ```
 
-In another terminal, run `npm ci` and `npm run dev` inside `frontend`. Vite proxies `/api` to Spring Boot. Production uses Nginx with the same origin. Access tokens stay in memory; refresh tokens stay in an HttpOnly cookie.
+For manual Java fallback, set `TEAMFLOW_API_TARGET=http://127.0.0.1:8080` in the frontend terminal before running `npm ci` and `npm run dev`. The default Vite target is now Supabase. Access tokens stay in memory; refresh tokens stay in an HttpOnly cookie.
 
 ## Verification
+
+The replacement backend is tested with Deno and native PostgreSQL, without Spring Boot or Docker on this machine:
+
+```powershell
+npm.cmd exec --yes --package=deno@2.9.6 -- deno check supabase/functions/teamflow-api/index.ts
+npm.cmd exec --yes --package=deno@2.9.6 -- deno test supabase/functions/teamflow-api/app.test.ts
+node scripts/test-supabase-db.cjs
+```
+
+The database harness uses a random disposable local database and a controlled Auth provider. It covers API contracts, tenant boundaries, sessions, role limits, concurrency and legacy IDs. It never targets hosted or development data. See [test setup and limitations](docs/deployment/SUPABASE_BACKEND.md).
+
+### Legacy Java checks
 
 ```powershell
 Set-Location backend
@@ -79,7 +97,7 @@ npm run build
 
 Backend integration tests require Docker and use Testcontainers PostgreSQL 17, never H2. Reports: `backend/target/site/jacoco/index.html` and `frontend/coverage/index.html`. Security-policy gates require 90% line / 70% branch coverage. Frontend thresholds cover shared forms/permission logic and are not a claim of whole-application coverage.
 
-### Real browser tests
+### Historical Java browser tests
 
 ```powershell
 # Separate Compose project = separate PostgreSQL volume/network.
@@ -91,27 +109,29 @@ npm run test:e2e
 
 Test application: http://localhost:5174. Test email: http://localhost:8026. Journeys use real APIs and PostgreSQL without mocked network responses. They cover email invitations, private-project denial/membership, assignment, pointer dragging, persistence after reload, comments, notifications, activity, mobile navigation, cross-organization denial and password reset. Failure traces/screenshots stay under `frontend/test-results`; screenshots are captured under `docs/screenshots`.
 
-GitHub Actions runs backend build/tests/coverage, frontend lint/types/tests/build, npm audit, Docker image builds and browser journeys. A remote CI pass is only established after the workflow runs on GitHub.
+The historical browser journeys above cover the Java stack. Current GitHub Actions runs the Supabase function tests, replacement API/database contract tests and frontend lint/types/tests/build/audit. A remote CI pass is only established after the workflow runs on GitHub.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Browser[React / TypeScript] --> Proxy[Nginx same origin]
-    Proxy --> API[Spring Boot modular monolith]
-    API --> Policy[Authentication and tenant policies]
-    API --> DB[(PostgreSQL + Flyway)]
-    API --> SMTP[SMTP / local Mailpit]
+    Browser[React / TypeScript] --> Proxy[Same-origin API proxy]
+    Proxy --> API[Supabase Edge Function]
+    API --> Auth[Supabase Auth]
+    API --> RPC[Authenticated database functions]
+    RPC --> DB[(Private Supabase PostgreSQL schema)]
+    RPC --> Outbox[Private invitation outbox]
+    API --> Email[Transactional email provider]
 ```
 
 Every resource query uses tenant and parent IDs. Current membership determines permissions; composite foreign keys reject cross-tenant relationships. Organization Viewers cannot gain write permissions through project roles. Private projects require membership except for organization Owners/Admins. Versions detect stale writes. Organization row locks serialize initial tenant writes and membership changes, deliberately trading per-organization throughput for clear concurrency behavior.
 
-JPA/Hibernate owns account persistence and mapping validation. Tenant modules use Spring `JdbcClient` with typed DTO projections and explicit SQL so tenant predicates, row locks and aggregates remain reviewable. Both share Spring transactions and a connection pool. No Hibernate filter is treated as a security boundary.
+Supabase Auth owns credentials and sessions. The Edge Function preserves the HTTP contract and browser-bound HttpOnly cookie flows. The database API derives identity from the verified JWT, checks managed session/account state and enforces current tenant/project permissions inside transactions. Application tables remain private; browser roles have no direct table access. Java sources remain as historical reference and an optional fallback.
 
 Read [architecture decisions](ARCHITECTURE.md), [ER/schema design](docs/database/README.md), [API and permissions](docs/api/README.md), [threat model](docs/architecture/THREAT_MODEL.md), [deployment/backups](docs/deployment/README.md), [demo workflow](docs/screenshots/README.md), and [contribution rules](CONTRIBUTING.md).
 
 ## Release boundaries
 
-Single-instance throttling needs a shared limiter before horizontal scaling. HTTPS, production email, backups, monitoring and hosting require operator configuration. Archival retains history indefinitely; restoration and scheduled purging remain future work. SMTP is synchronous inside transactions; a transactional outbox is a planned reliability improvement. Boards load 100 tasks per page with “Load more”; analytics aggregate in PostgreSQL. Billing, uploads, realtime collaboration and Redis are outside this MVP.
+Supabase Auth enforces provider rate limits; the Edge Function adds best-effort per-isolate throttling, not a global distributed limiter. HTTPS, production email, backups, monitoring and frontend hosting require operator configuration. Invitation delivery uses an outbox and an explicit retry action; scheduled background retries remain future work. Archival retains history indefinitely; restoration and scheduled purging remain future work. Boards load 100 tasks per page with “Load more”; analytics aggregate in PostgreSQL. Billing, uploads, realtime collaboration and Redis are outside this MVP.
 
 The broader roadmap still includes advanced manager/date filters, an invitation inbox, account-disablement administration, broader form/board unit coverage, and extended accessibility/performance audits. These are tracked as incomplete, not implied working features.

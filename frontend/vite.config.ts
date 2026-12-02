@@ -3,12 +3,26 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 
 // https://vite.dev/config/
+const target =
+  process.env.TEAMFLOW_API_TARGET ||
+  "https://wuysvrufsnwyivqegfab.supabase.co/functions/v1/teamflow-api";
+const supabase = target.includes("/functions/v1/");
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8080",
-      "/actuator": "http://127.0.0.1:8080",
+      "/api/v1": {
+        target,
+        changeOrigin: true,
+        rewrite: supabase
+          ? (path) => path.replace(/^\/api\/v1/, "")
+          : undefined,
+      },
+      "/actuator/health": {
+        target,
+        changeOrigin: true,
+        rewrite: supabase ? () => "/health" : undefined,
+      },
     },
   },
   test: {

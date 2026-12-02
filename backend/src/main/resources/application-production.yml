@@ -1,0 +1,23 @@
+# Use with supabase. Public HTTPS is terminated by the trusted hosting ingress.
+server:
+  address: 0.0.0.0
+  port: ${PORT:8080}
+teamflow:
+  origin: ${APP_ORIGIN}
+  secure-cookies: true
+  mail-from: ${MAIL_FROM}
+spring:
+  mail:
+    host: ${SMTP_HOST}
+    port: ${SMTP_PORT}
+    username: ${SMTP_USER}
+    password: ${SMTP_PASSWORD}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
+      mail.smtp.ssl.enable: ${SMTP_SSL_ENABLE:false}
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

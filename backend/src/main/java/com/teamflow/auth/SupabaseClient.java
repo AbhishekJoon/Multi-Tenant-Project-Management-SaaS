@@ -1,6 +1,7 @@
 package com.teamflow.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.teamflow.common.ApiException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,6 +18,7 @@ import org.springframework.web.client.*;
 @Component
 @ConditionalOnProperty(name = "teamflow.auth.provider", havingValue = "supabase")
 public class SupabaseClient {
+  private static final ObjectMapper ERROR_JSON = new ObjectMapper();
   private final RestClient client;
   private final String issuer;
 
@@ -77,14 +79,15 @@ public class SupabaseClient {
 
   public JsonNode request(HttpMethod method, String path, Map<String, ?> body, String token) {
     try {
-      var request = client.method(method).uri(path);
+      // Callers already encode query values. The String overload would encode '%' again,
+      // so Supabase would receive an encoded redirect string and fall back to its Site URL.
+      var request = client.method(method).uri(URI.create(issuer + path));
       if (token != null) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
       if (body != null) request.body(body);
       return request.retrieve().body(JsonNode.class);
     } catch (RestClientResponseException e) {
       int status = e.getStatusCode().value();
-      if (status == 429)
-        throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Please wait before trying again");
+      if (status == 429) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, rateLimitMessage(e));
       if (status >= 500 || status == 404) throw unavailable();
       // Provider responses can contain account details. Never forward or log the raw response.
       if (path.startsWith("/token") || method == HttpMethod.GET || path.startsWith("/logout"))
@@ -95,6 +98,22 @@ public class SupabaseClient {
     } catch (RestClientException e) {
       throw unavailable();
     }
+  }
+
+  private String rateLimitMessage(RestClientResponseException error) {
+    // Read only a known error code. Provider messages can contain private account details.
+    byte[] body = error.getResponseBodyAsByteArray();
+    if (body.length <= 65536) {
+      try {
+        JsonNode details = ERROR_JSON.readTree(body);
+        if (details != null
+            && "over_email_send_rate_limit".equals(details.path("error_code").asText()))
+          return "Email sending limit reached. Please wait before requesting another email.";
+      } catch (java.io.IOException ignored) {
+        // A malformed provider response must still produce a safe rate-limit response.
+      }
+    }
+    return "Too many requests. Please wait before trying again.";
   }
 
   private ApiException unavailable() {
