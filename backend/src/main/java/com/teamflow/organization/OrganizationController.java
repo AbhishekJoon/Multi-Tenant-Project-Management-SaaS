@@ -42,6 +42,11 @@ public class OrganizationController {
     return service.create(actor.id(), body.name(), body.description());
   }
 
+  @PostMapping("/default")
+  OrganizationService.Organization defaultWorkspace(@AuthenticationPrincipal Actor actor) {
+    return service.defaultWorkspace(actor.id());
+  }
+
   @GetMapping("/{org}")
   OrganizationService.Organization get(
       @AuthenticationPrincipal Actor actor, @PathVariable UUID org) {

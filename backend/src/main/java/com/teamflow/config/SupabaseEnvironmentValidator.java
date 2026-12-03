@@ -22,6 +22,26 @@ public class SupabaseEnvironmentValidator implements EnvironmentPostProcessor, O
   public void postProcessEnvironment(
       ConfigurableEnvironment environment, SpringApplication application) {
     if (!Arrays.asList(environment.getActiveProfiles()).contains("supabase")) return;
+    if (Arrays.asList(environment.getActiveProfiles()).contains("production")) {
+      try {
+        URI origin = URI.create(environment.getProperty("teamflow.origin", ""));
+        if (!"https".equals(origin.getScheme())
+            || origin.getHost() == null
+            || origin.getRawUserInfo() != null
+            || !origin.getPath().isEmpty()
+            || origin.getRawQuery() != null
+            || origin.getRawFragment() != null) throw new IllegalArgumentException();
+      } catch (IllegalArgumentException e) {
+        throw new IllegalStateException(
+            "Production APP_ORIGIN must be an HTTPS origin without a path or trailing slash");
+      }
+      if (Arrays.asList(environment.getActiveProfiles()).contains("dev")
+          || !environment.getProperty("teamflow.secure-cookies", Boolean.class, false)
+          || environment.getProperty("springdoc.api-docs.enabled", Boolean.class, true)
+          || environment.getProperty("springdoc.swagger-ui.enabled", Boolean.class, true))
+        throw new IllegalStateException(
+            "Production requires Secure cookies, disabled OpenAPI and no dev profile");
+    }
     if (!"supabase".equals(environment.getProperty("teamflow.auth.provider")))
       throw new IllegalStateException("The supabase profile requires Supabase Auth");
     try {

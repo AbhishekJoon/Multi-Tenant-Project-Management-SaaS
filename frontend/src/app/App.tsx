@@ -1,5 +1,13 @@
 import { Suspense, lazy } from "react";
-import { BrowserRouter, Navigate, Route, Routes, Link } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  Link,
+  useLocation,
+} from "react-router-dom";
+import { isAuthReturn } from "../features/auth/authReturn";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { bootstrap, useSession } from "../services/api";
@@ -20,68 +28,73 @@ const Updates = lazy(() => import("../features/dashboard/Updates"));
 const cache = new QueryClient({
   defaultOptions: { queries: { staleTime: 20000, retry: 1 } },
 });
-function AppRoutes() {
+export function AppRoutes() {
   const { ready, user } = useSession();
+  const location = useLocation();
   if (!ready) return <Loading />;
   return (
     <Suspense fallback={<Loading />}>
-      <Routes>
-        <Route path="/auth/callback" element={<AuthCallback />} />
-        <Route
-          path="/"
-          element={user ? <Navigate to="/workspaces" replace /> : <Landing />}
-        />
-        {[
-          "login",
-          "register",
-          "forgot-password",
-          "reset-password",
-          "verify-email",
-          "accept-invitation",
-          "resend-confirmation",
-        ].map((mode) => (
+      {isAuthReturn(location.search, location.hash) ? (
+        <AuthCallback />
+      ) : (
+        <Routes>
+          <Route path="/auth/callback" element={<AuthCallback />} />
           <Route
-            key={mode}
-            path={"/" + mode}
-            element={<AuthPage key={mode} mode={mode} />}
+            path="/"
+            element={user ? <Navigate to="/workspaces" replace /> : <Landing />}
           />
-        ))}
-        <Route
-          path="/workspaces"
-          element={user ? <Workspaces /> : <Navigate to="/login" replace />}
-        />
-        <Route
-          path="/org/:orgId"
-          element={
-            user ? <WorkspaceLayout /> : <Navigate to="/login" replace />
-          }
-        >
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="analytics" element={<Dashboard analytics />} />
-          <Route path="projects" element={<Projects />} />
-          <Route path="projects/:projectId" element={<ProjectDetail />} />
-          <Route path="tasks" element={<TaskList />} />
-          <Route path="team" element={<Team />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="profile" element={<Profile />} />
+          {[
+            "login",
+            "register",
+            "forgot-password",
+            "reset-password",
+            "verify-email",
+            "accept-invitation",
+            "resend-confirmation",
+          ].map((mode) => (
+            <Route
+              key={mode}
+              path={"/" + mode}
+              element={<AuthPage key={mode} mode={mode} />}
+            />
+          ))}
           <Route
-            path="notifications"
-            element={<Updates mode="notifications" />}
+            path="/workspaces"
+            element={user ? <Workspaces /> : <Navigate to="/login" replace />}
           />
-          <Route path="activity" element={<Updates mode="activity" />} />
-          <Route path="audit" element={<Updates mode="audit" />} />
-        </Route>
-        <Route
-          path="*"
-          element={
-            <main className="workspace-page">
-              <h1>Page not found</h1>
-              <Link to="/workspaces">Back to your workspaces</Link>
-            </main>
-          }
-        />
-      </Routes>
+          <Route
+            path="/org/:orgId"
+            element={
+              user ? <WorkspaceLayout /> : <Navigate to="/login" replace />
+            }
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="analytics" element={<Dashboard analytics />} />
+            <Route path="projects" element={<Projects />} />
+            <Route path="projects/:projectId" element={<ProjectDetail />} />
+            <Route path="tasks" element={<TaskList />} />
+            <Route path="team" element={<Team />} />
+            <Route path="settings" element={<Settings />} />
+            <Route path="profile" element={<Profile />} />
+            <Route
+              path="notifications"
+              element={<Updates mode="notifications" />}
+            />
+            <Route path="activity" element={<Updates mode="activity" />} />
+            <Route path="audit" element={<Updates mode="audit" />} />
+          </Route>
+          <Route
+            path="*"
+            element={
+              <main className="workspace-page">
+                <h1>Page not found</h1>
+                <Link to="/workspaces">Back to your workspaces</Link>
+              </main>
+            }
+          />
+        </Routes>
+      )}
     </Suspense>
   );
 }

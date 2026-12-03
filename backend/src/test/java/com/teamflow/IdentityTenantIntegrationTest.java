@@ -14,6 +14,28 @@ class IdentityTenantIntegrationTest extends ApiTestSupport {
   @Autowired JdbcClient db;
 
   @Test
+  void verifiedSignInCanProvisionOneDashboardWorkspaceWithoutDuplicates() throws Exception {
+    var owner = account();
+    var first =
+        perform(as(post("/api/v1/organizations/default"), owner))
+            .andExpect(status().isOk())
+            .andReturn();
+    String id = body(first).path("id").asText();
+    assertThat(body(first).path("role").asText()).isEqualTo("OWNER");
+    perform(as(post("/api/v1/organizations/default"), owner))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(id));
+    assertThat(
+            db.sql("SELECT count(*) FROM organization_members WHERE user_id=:user")
+                .param("user", java.util.UUID.fromString(owner.id()))
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+    var other = account();
+    perform(as(get("/api/v1/organizations/" + id), other)).andExpect(status().isForbidden());
+  }
+
+  @Test
   void anonymousAndCsrfAreRejected() throws Exception {
     perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
     mvc.perform(

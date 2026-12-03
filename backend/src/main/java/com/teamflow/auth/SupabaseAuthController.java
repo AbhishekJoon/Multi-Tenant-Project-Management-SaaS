@@ -32,8 +32,7 @@ public class SupabaseAuthController {
   }
 
   record Callback(
-      @NotBlank @Size(max = 2000) String code,
-      @Pattern(regexp = "signup|recovery") @NotNull String flow) {
+      @NotBlank @Size(max = 2000) String code, @Pattern(regexp = "signup|recovery") String flow) {
     @Override
     public String toString() {
       return "Callback[REDACTED]";
@@ -50,11 +49,12 @@ public class SupabaseAuthController {
   @PostMapping("/register")
   @ResponseStatus(HttpStatus.CREATED)
   Object register(@Valid @RequestBody AuthController.Register body, HttpServletResponse response) {
-    String verifier = begin(response, "signup");
+    String verifier = Tokens.generate();
     var result =
         auth.register(
             body.email(), body.name(), body.password(), challenge(verifier), redirect("signup"));
     if (result.hasNonNull("access_token")) return session(auth.session(result), response);
+    begin(response, "signup", verifier);
     return java.util.Map.of("confirmationRequired", true);
   }
 
@@ -117,14 +117,20 @@ public class SupabaseAuthController {
   @PostMapping("/callback")
   Object callback(
       @Valid @RequestBody Callback body, HttpServletRequest request, HttpServletResponse response) {
-    String verifier = null;
-    if (request.getCookies() != null)
-      for (Cookie cookie : request.getCookies())
-        if (cookie.getName().equals("tf_" + body.flow() + "_verifier"))
-          verifier = cookie.getValue();
+    String flow = body.flow();
+    if (flow == null) flow = cookieValue(request, "tf_email_flow");
+    if (flow == null) {
+      boolean signup = cookieValue(request, "tf_signup_verifier") != null;
+      boolean recovery = cookieValue(request, "tf_recovery_verifier") != null;
+      if (signup != recovery) flow = signup ? "signup" : "recovery";
+    }
+    if (!java.util.Set.of("signup", "recovery").contains(flow == null ? "" : flow))
+      throw ApiException.invalid("Request a new email link and open it in the same browser");
+    String verifier = cookieValue(request, "tf_" + flow + "_verifier");
     var result = auth.exchange(body.code(), verifier);
-    cookie(response, "tf_" + body.flow() + "_verifier", "", Duration.ZERO);
-    if (body.flow().equals("recovery")) {
+    cookie(response, "tf_" + flow + "_verifier", "", Duration.ZERO);
+    cookie(response, "tf_email_flow", "", Duration.ZERO);
+    if (flow.equals("recovery")) {
       cookie(response, "tf_recovery", result.accessToken(), Duration.ofMinutes(10));
       // The recovery session stays server-side until a new password is chosen.
       return java.util.Map.of("recovery", true);
@@ -155,18 +161,26 @@ public class SupabaseAuthController {
   }
 
   private void email(String email, HttpServletResponse response, String flow) {
-    String verifier = begin(response, flow);
+    String verifier = Tokens.generate();
     auth.email(email, challenge(verifier), redirect(flow), flow.equals("recovery"));
+    // Preserve the previous link's browser state when the provider rejects a resend.
+    begin(response, flow, verifier);
   }
 
   private String redirect(String flow) {
     return origin + "/auth/callback?flow=" + flow;
   }
 
-  private String begin(HttpServletResponse response, String flow) {
-    String verifier = Tokens.generate();
+  private void begin(HttpServletResponse response, String flow, String verifier) {
     cookie(response, "tf_" + flow + "_verifier", verifier, Duration.ofHours(1));
-    return verifier;
+    cookie(response, "tf_email_flow", flow, Duration.ofHours(1));
+  }
+
+  private String cookieValue(HttpServletRequest request, String name) {
+    if (request.getCookies() != null)
+      for (Cookie cookie : request.getCookies())
+        if (name.equals(cookie.getName())) return cookie.getValue();
+    return null;
   }
 
   private String challenge(String verifier) {
@@ -188,8 +202,11 @@ public class SupabaseAuthController {
   private void clear(HttpServletResponse response) {
     for (String name :
         java.util.List.of(
-            "tf_refresh", "tf_recovery", "tf_signup_verifier", "tf_recovery_verifier"))
-      cookie(response, name, "", Duration.ZERO);
+            "tf_refresh",
+            "tf_recovery",
+            "tf_signup_verifier",
+            "tf_recovery_verifier",
+            "tf_email_flow")) cookie(response, name, "", Duration.ZERO);
   }
 
   private void cookie(HttpServletResponse response, String name, String value, Duration age) {

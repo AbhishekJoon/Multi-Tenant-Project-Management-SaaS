@@ -1,5 +1,7 @@
 # Deployment and operations
 
+**Current deployment:** the backend has migrated to Supabase Edge Functions, Auth and database functions. Use [SUPABASE_BACKEND.md](SUPABASE_BACKEND.md). The API is deployed; the React frontend and public domain still need hosting, same-origin API proxying, email configuration and live user-flow checks. The Java topology below is historical fallback documentation.
+
 The Compose configuration is for local development. Production requires infrastructure and credentials chosen and supplied by the operator; no external deployment has been performed.
 
 ## Production topology

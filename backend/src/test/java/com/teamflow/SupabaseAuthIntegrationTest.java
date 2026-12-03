@@ -32,6 +32,7 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
   static volatile String lastEmailPath;
   static volatile JsonNode lastExchange;
   static volatile boolean rejectUser;
+  static volatile boolean emailQuotaReached;
   static final String PASSWORD = "test-password-123";
 
   static {
@@ -60,6 +61,7 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
   void fixture() {
     database = db;
     rejectUser = false;
+    emailQuotaReached = false;
     // Disposable test DB only: stand-ins for Supabase's managed, read-only session metadata.
     db.sql("CREATE SCHEMA IF NOT EXISTS auth").update();
     db.sql(
@@ -138,7 +140,14 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
     String header = exchange.getRequestHeaders().getFirst("Authorization");
     String access = header != null && header.startsWith("Bearer ") ? header.substring(7) : "";
     try {
-      if (path.endsWith("/user")) {
+      if (emailQuotaReached
+          && (path.endsWith("/signup") || path.endsWith("/otp") || path.endsWith("/recover"))) {
+        status = 429;
+        output =
+            JSON.createObjectNode()
+                .put("error_code", "over_email_send_rate_limit")
+                .put("msg", "private-provider-detail");
+      } else if (path.endsWith("/user")) {
         if (rejectUser || !ACCESS.containsKey(access)) status = 401;
         else output = ACCESS.get(access);
       } else if (path.endsWith("/signup")) {
@@ -329,6 +338,45 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
   }
 
   @Test
+  void rejectedEmailRequestsDoNotReplaceExistingVerificationCookies() throws Exception {
+    String email = UUID.randomUUID() + "@example.test";
+    person(email, true);
+    var signup =
+        perform(
+                post("/api/v1/auth/register")
+                    .content(
+                        json.writeValueAsString(
+                            Map.of("email", email, "name", "New person", "password", PASSWORD))))
+            .andExpect(status().isCreated())
+            .andReturn();
+    Cookie verifier = signup.getResponse().getCookie("tf_signup_verifier");
+    Cookie flow = signup.getResponse().getCookie("tf_email_flow");
+    emailQuotaReached = true;
+    for (String endpoint : List.of("register", "resend-confirmation", "forgot-password")) {
+      Map<String, String> request =
+          endpoint.equals("register")
+              ? Map.of("email", email, "name", "New person", "password", PASSWORD)
+              : Map.of("email", email);
+      perform(
+              post("/api/v1/auth/" + endpoint)
+                  .cookie(verifier, flow)
+                  .content(json.writeValueAsString(request)))
+          .andExpect(status().isTooManyRequests())
+          .andExpect(header().doesNotExist("Set-Cookie"))
+          .andExpect(
+              jsonPath("$.detail")
+                  .value(
+                      "Email sending limit reached. Please wait before requesting another email."));
+    }
+    perform(
+            post("/api/v1/auth/callback")
+                .cookie(verifier, flow)
+                .content(json.writeValueAsString(Map.of("code", email))))
+        .andExpect(status().isOk());
+    assertThat(lastExchange.path("code_verifier").asText()).isEqualTo(verifier.getValue());
+  }
+
+  @Test
   void pkceConfirmationAndRecoveryUseHttpOnlyCookies() throws Exception {
     for (String endpoint : List.of("forgot-password", "resend-confirmation")) {
       perform(
@@ -353,6 +401,12 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
     assertThat(verifier.isHttpOnly()).isTrue();
     assertThat(lastEmail.path("code_challenge_method").asText()).isEqualTo("s256");
     assertThat(lastEmailPath).contains("redirect_to=");
+    assertThat(
+            java.net.URLDecoder.decode(
+                lastEmailPath.substring(
+                    lastEmailPath.indexOf("redirect_to=") + "redirect_to=".length()),
+                java.nio.charset.StandardCharsets.UTF_8))
+        .isEqualTo("http://localhost:5173/auth/callback?flow=signup");
     perform(
             post("/api/v1/auth/callback")
                 .content(json.writeValueAsString(Map.of("code", email, "flow", "signup"))))
@@ -363,6 +417,12 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
                 .content(json.writeValueAsString(Map.of("code", email, "flow", "signup"))))
         .andExpect(status().isOk());
     assertThat(lastExchange.path("code_verifier").asText()).isEqualTo(verifier.getValue());
+    perform(
+            post("/api/v1/auth/callback")
+                .cookie(verifier)
+                .content(json.writeValueAsString(Map.of("code", email))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.user.emailVerified").value(true));
     var forgot =
         perform(
                 post("/api/v1/auth/forgot-password")
@@ -372,8 +432,10 @@ class SupabaseAuthIntegrationTest extends ApiTestSupport {
     var callback =
         perform(
                 post("/api/v1/auth/callback")
-                    .cookie(forgot.getResponse().getCookie("tf_recovery_verifier"))
-                    .content(json.writeValueAsString(Map.of("code", email, "flow", "recovery"))))
+                    .cookie(
+                        forgot.getResponse().getCookie("tf_recovery_verifier"),
+                        forgot.getResponse().getCookie("tf_email_flow"))
+                    .content(json.writeValueAsString(Map.of("code", email))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.recovery").value(true))
             .andReturn();

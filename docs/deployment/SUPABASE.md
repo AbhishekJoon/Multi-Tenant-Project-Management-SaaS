@@ -1,5 +1,7 @@
 # Supabase PostgreSQL and Auth with Spring Boot
 
+**Historical Java setup:** the active backend has migrated to Supabase Edge Functions and database functions. Use [the current Supabase backend guide](SUPABASE_BACKEND.md) for normal startup and deployment. The instructions below are retained for Java fallback.
+
 React calls Spring Boot, which delegates signup, login, refresh and recovery to Supabase Auth and stores application data in Supabase PostgreSQL. Spring Boot retains tenant/project authorization. Access tokens stay in browser memory and refresh tokens in an HttpOnly cookie. No direct browser database access, client SDK, Storage or Realtime is introduced.
 
 ## Authentication configuration
@@ -9,6 +11,8 @@ Set `SUPABASE_URL` to the HTTPS project origin and `SUPABASE_PUBLISHABLE_KEY` to
 In Supabase → Authentication → URL Configuration, set the local Site URL to `http://localhost:5173` and allow `http://localhost:5173/**` for development. Production should allow only the exact callbacks `https://<app>/auth/callback?flow=signup` and `https://<app>/auth/callback?flow=recovery`, matching HTTPS `APP_ORIGIN`. Keep Email authentication enabled and default confirmation/recovery templates using `{{ .ConfirmationURL }}`. Open links in the same browser/device where requested; verifier cookies expire after one hour. Confirmation resend sends a PKCE email sign-in link for existing accounts, with account creation disabled. See [Supabase password Auth](https://supabase.com/docs/guides/auth/passwords) and [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
 
 Supabase sends authentication emails; Mailpit still receives workspace invitations locally. Production needs Auth SMTP configured in Supabase separately from invitation SMTP. Legacy passwords are not copied into Supabase. Existing users create/confirm a Supabase account with the same email, or recover an existing Supabase account; first verified login preserves application IDs/memberships and removes legacy credentials. Linked email changes need a separate account migration. User metadata never grants roles.
+
+For email quota errors and custom sender setup, see [verification email delivery](EMAIL_DELIVERY.md). Supabase's default sender is restricted; the local app's SMTP settings do not change it.
 
 The backend validates each token with Supabase `/auth/v1/user`, then checks project/subject/audience/role/expiry claims and `auth.sessions`/`auth.users` metadata for revocation, expiry, bans and deletion. It never writes managed auth tables. A separate runtime DB role needs read access to `auth.sessions(id,user_id,not_after)` and `auth.users(id,deleted_at,banned_until)` in addition to application privileges. Provider outages fail closed; authenticated requests incur provider latency and no validation cache is enabled. No signing secret or admin API key is needed.
 

@@ -3,8 +3,8 @@ export const projectFields: Field[] = [
   { name: "name", label: "Project name", required: true, max: 150 },
   {
     name: "projectKey",
-    label: "Project key (2–10 uppercase letters/numbers)",
-    required: true,
+    label: "Project key (optional)",
+    placeholder: "Leave blank to generate automatically",
     max: 10,
   },
   { name: "description", label: "Description", type: "textarea", max: 4000 },

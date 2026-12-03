@@ -91,6 +91,7 @@ $settings = @{
   SMTP_HOST = '127.0.0.1'; SMTP_PORT = '1025'; SMTP_AUTH = 'false'; SMTP_STARTTLS = 'false'
   SMTP_USER = ''; SMTP_PASSWORD = ''; APP_ORIGIN = 'http://localhost:5173'
   SERVER_ADDRESS = '127.0.0.1'; SECURE_COOKIES = 'false'; OPENAPI_ENABLED = 'true'; DEBUG = 'false'
+  TEAMFLOW_API_TARGET = 'http://127.0.0.1:8080'
 }
 if ($Database -eq 'Supabase') {
   foreach ($required in @('SUPABASE_DB_URL', 'SUPABASE_DB_USER', 'SUPABASE_DB_PASSWORD', 'SUPABASE_DB_SSL_ROOT_CERT', 'SUPABASE_URL')) {
