@@ -168,6 +168,37 @@ export default function Team() {
                     </small>
                   </div>
                   <span className="badge">{invitation.status}</span>
+                  {invitation.status === "PENDING" &&
+                    invitation.deliveryStatus === "PENDING" && (
+                      <button
+                        className="button quiet"
+                        onClick={async () => {
+                          try {
+                            const result = await api<{
+                              deliveryStatus: string;
+                            }>(
+                              `/organizations/${org.id}/invitations/${invitation.id}/send`,
+                              "POST",
+                            );
+                            await refresh();
+                            if (result.deliveryStatus === "SENT")
+                              toast.success("Invitation sent");
+                            else
+                              toast.info(
+                                "Email delivery is pending. Please try again later.",
+                              );
+                          } catch (error) {
+                            toast.error(
+                              error instanceof Error
+                                ? error.message
+                                : "Unable to send invitation",
+                            );
+                          }
+                        }}
+                      >
+                        Retry email
+                      </button>
+                    )}
                   {invitation.status === "PENDING" && (
                     <button
                       className="button quiet"
@@ -209,10 +240,16 @@ export default function Team() {
           ]}
           submit="Send invitation"
           onSubmit={async (values) => {
-            await api(`/organizations/${org.id}/invitations`, "POST", values);
+            const result = await api<Invitation>(
+              `/organizations/${org.id}/invitations`,
+              "POST",
+              values,
+            );
             await refresh();
             setInvite(false);
-            toast.success("Invitation sent");
+            if (result.deliveryStatus === "PENDING")
+              toast.info("Invitation saved. Email delivery is pending.");
+            else toast.success("Invitation sent");
           }}
         />
       </Modal>

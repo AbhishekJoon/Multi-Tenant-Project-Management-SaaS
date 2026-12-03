@@ -26,6 +26,7 @@ export interface Invitation {
   role: OrgRole;
   status: string;
   expiresAt: string;
+  deliveryStatus?: "PENDING" | "SENT";
 }
 export interface Page<T> {
   items: T[];

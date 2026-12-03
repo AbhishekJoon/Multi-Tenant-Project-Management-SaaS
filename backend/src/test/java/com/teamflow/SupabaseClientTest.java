@@ -13,6 +13,81 @@ import org.springframework.http.HttpMethod;
 
 class SupabaseClientTest {
   @Test
+  void confirmationRedirectIsEncodedExactlyOnce() throws Exception {
+    var received = new java.util.concurrent.atomic.AtomicReference<String>();
+    var provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    provider.createContext(
+        "/auth/v1/signup",
+        exchange -> {
+          received.set(exchange.getRequestURI().getRawQuery());
+          byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().set("Content-Type", "application/json");
+          exchange.sendResponseHeaders(200, body.length);
+          exchange.getResponseBody().write(body);
+          exchange.close();
+        });
+    provider.start();
+    try {
+      String redirect = "http://localhost:5173/auth/callback?flow=signup";
+      var client =
+          new SupabaseClient(
+              "http://127.0.0.1:" + provider.getAddress().getPort(), "sb_publishable_test");
+      client.request(
+          HttpMethod.POST,
+          "/signup?redirect_to=" + java.net.URLEncoder.encode(redirect, StandardCharsets.UTF_8),
+          java.util.Map.of(),
+          null);
+      assertThat(
+              java.net.URLDecoder.decode(
+                  received.get().substring("redirect_to=".length()), StandardCharsets.UTF_8))
+          .isEqualTo(redirect);
+    } finally {
+      provider.stop(0);
+    }
+  }
+
+  @Test
+  void emailQuotaHasSpecificMessageWithoutExposingProviderDetails() throws Exception {
+    var response = new java.util.concurrent.atomic.AtomicReference<String>();
+    var provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    provider.createContext(
+        "/auth/v1/otp",
+        exchange -> {
+          byte[] body = response.get().getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().set("Content-Type", "application/json");
+          exchange.sendResponseHeaders(429, body.length);
+          exchange.getResponseBody().write(body);
+          exchange.close();
+        });
+    provider.start();
+    try {
+      var client =
+          new SupabaseClient(
+              "http://127.0.0.1:" + provider.getAddress().getPort(), "sb_publishable_test");
+      for (String body :
+          new String[] {
+            "{\"error_code\":\"over_email_send_rate_limit\",\"msg\":\"private-provider-detail\"}",
+            "{\"error_code\":\"unknown-private-detail\"}",
+            "private-provider-detail",
+            "null"
+          }) {
+        response.set(body);
+        String expected =
+            body.contains("over_email_send_rate_limit")
+                ? "Email sending limit reached. Please wait before requesting another email."
+                : "Too many requests. Please wait before trying again.";
+        assertThatThrownBy(() -> client.request(HttpMethod.POST, "/otp", java.util.Map.of(), null))
+            .isInstanceOfSatisfying(
+                ApiException.class, e -> assertThat(e.status().value()).isEqualTo(429))
+            .hasMessage(expected)
+            .hasMessageNotContaining("private-provider-detail");
+      }
+    } finally {
+      provider.stop(0);
+    }
+  }
+
+  @Test
   void rejectsPrivateKeysAndUnsafeOriginsWithoutLeakingInputs() {
     for (String key :
         new String[] {"", "sb_secret_private-value", "wrong-key", legacy("service_role")})

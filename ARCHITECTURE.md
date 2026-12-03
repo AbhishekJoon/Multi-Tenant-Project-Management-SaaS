@@ -1,5 +1,17 @@
 # TeamFlow architecture
 
+## Active Supabase backend — 1 December 2026
+
+The active runtime is React → same-origin API proxy → Supabase Edge Function → Supabase Auth and authenticated PostgreSQL functions. `start.bat` starts only the frontend. The Java implementation described in the historical sections below is retained for reference/fallback.
+
+The replacement preserves the HTTP contract, private `teamflow` data and application IDs. `public.teamflow_api` is a security-invoker wrapper callable only by `authenticated`. Its private dispatcher deliberately runs with definer access to otherwise inaccessible tables, uses an empty search path, validates `auth.uid()` and current managed session/account state, then executes whitelisted operations with tenant/parent predicates. Internal helpers and outbox tokens are not granted directly. Authorization never uses editable user metadata. Existing row locks, versions, private project rules and role ceilings remain enforced in PostgreSQL transactions.
+
+The Edge Function owns Origin/CSRF checks, memory access tokens, HttpOnly refresh and PKCE cookies, recovery separation and Auth REST calls. PostgREST verifies protected JWTs; database guards reject revoked/expired/banned/deleted/anonymous/unconfirmed/disabled identities. The function does not use a service-role key or database password. Public Auth routes explain the function's `verify_jwt=false` setting; protected routes still require a valid user session.
+
+Invitations commit with a private outbox record and use idempotent provider delivery plus an explicit retry action. Missing sender credentials or outages remain visibly pending. Auth SMTP is configured separately in Supabase. Full frontend hosting/HTTPS and real email journeys remain pending. See [the current backend guide](docs/deployment/SUPABASE_BACKEND.md).
+
+## Historical Java design
+
 ## Implementation plan
 
 Build a modular monolith incrementally: foundation → authentication → organizations and membership → projects → tasks → board → collaboration → analytics → hardening and delivery. Each phase must have a runnable checkpoint; tenant security is validated before project/task implementation.
