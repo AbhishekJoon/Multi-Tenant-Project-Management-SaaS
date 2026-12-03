@@ -24,9 +24,13 @@ The static asset metadata adds CSP, framing/content-type/referrer restrictions, 
 
 ```powershell
 node --test cloudflare/worker.test.mjs
+npm.cmd ci --prefix cloudflare
+npm.cmd test --prefix cloudflare
 ```
 
 Before activating the domain, check preview assets, deep-link fallback, API health, anonymous denial, cookie preservation and release metadata. After activation, check valid HTTPS, the landing page and an asset, `/auth/callback` and workspace deep links, `/api/v1/health`, anonymous/invalid-token denial, Origin enforcement and no-store headers. `X-TeamFlow-Release` on API responses identifies the built main commit.
+
+The additional suite executes the handler inside the pinned local Workers runtime (compatibility date 2026-07-30 supported by that pinned runtime). It catches platform API differences that Node-only fetch mocks miss. Cloudflare fetch supports manual/follow redirect handling; the proxy uses manual and explicitly rejects redirects. The production compatibility date remains in metadata.json. Test-only transitive dependency overrides pin patched versions; CI audits them. These packages are not included in the deployed Worker module.
 
 Production Auth URL configuration, custom Supabase Auth SMTP and invitation sender secrets are separate required setup. See [Supabase backend](SUPABASE_BACKEND.md) and [email delivery](EMAIL_DELIVERY.md). Do not describe a health check or controlled Auth fixture as a real hosted confirmation/login journey. Deployment does not upgrade service plans.
 
