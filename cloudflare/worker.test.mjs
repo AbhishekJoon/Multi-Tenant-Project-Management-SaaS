@@ -25,6 +25,7 @@ test("proxy streams requests to the fixed backend and preserves separate auth co
       "https://wuysvrufsnwyivqegfab.supabase.co/functions/v1/teamflow-api/auth/callback?example=1",
     );
     assert.equal(init.headers.get("Authorization"), "Bearer caller");
+    assert.equal(init.redirect, "manual");
     assert.equal(init.headers.get("Cookie"), "tf_signup_verifier=test");
     assert.equal(init.headers.get("X-Forwarded-For"), "192.0.2.1");
     assert.equal(await new Response(init.body).text(), '{"code":"test"}');
