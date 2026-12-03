@@ -35,7 +35,9 @@ jobs:
           TEAMFLOW_TEST_PG_BIN: /usr/bin
           TEAMFLOW_TEST_DATABASE_USER: teamflow
           TEAMFLOW_TEST_DATABASE_PASSWORD: test-only-ci-postgres
-      - run: node --test cloudflare/worker.test.mjs
+      - run: npm ci --prefix cloudflare
+      - run: npm audit --prefix cloudflare --audit-level=high
+      - run: npm test --prefix cloudflare
   frontend:
     runs-on: ubuntu-latest
     defaults:

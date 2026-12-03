@@ -63,9 +63,14 @@ export async function proxy(request, env, upstream = fetch) {
       method: request.method,
       headers: forwarded,
       body: request.body,
-      redirect: "error",
+      // Workers supports follow/manual only. Never follow redirects with Auth headers.
+      redirect: "manual",
       signal: AbortSignal.timeout(30000),
     });
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new Error("Upstream redirect denied");
+    }
     const result = new Response(response.body, response);
     for (const [name, value] of headers) result.headers.set(name, value);
     return result;
