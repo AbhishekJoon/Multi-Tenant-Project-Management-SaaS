@@ -1,5 +1,7 @@
 # Database design
 
+The active database remains the private Supabase `teamflow` schema. Existing IDs and tables are preserved. `supabase/baseline.sql` initializes an empty project only; incremental `supabase/migrations/` files add the authenticated API and private invitation outbox. See [the active backend guide](../deployment/SUPABASE_BACKEND.md). Historical Flyway files remain immutable reference.
+
 ```mermaid
 erDiagram
     users ||--o{ organization_members : joins

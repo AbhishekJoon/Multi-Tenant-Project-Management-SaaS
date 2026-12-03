@@ -49,6 +49,40 @@ class SupabaseConfigurationTest {
   }
 
   @Test
+  void productionRejectsUnsafeOriginsAndCookieOrDocumentationOverrides() throws Exception {
+    for (var override :
+        List.<Map<String, Object>>of(
+            Map.of("teamflow.origin", "http://teamflow.abhishekjoon.com"),
+            Map.of("teamflow.origin", "https://teamflow.abhishekjoon.com/"),
+            Map.of("teamflow.secure-cookies", false),
+            Map.of("springdoc.api-docs.enabled", true),
+            Map.of("springdoc.swagger-ui.enabled", true))) {
+      var values = new HashMap<String, Object>();
+      values.put("teamflow.origin", "https://teamflow.abhishekjoon.com");
+      values.put("teamflow.secure-cookies", true);
+      values.put("springdoc.api-docs.enabled", false);
+      values.put("springdoc.swagger-ui.enabled", false);
+      values.putAll(override);
+      var config = environment(values);
+      config.setActiveProfiles("supabase", "production");
+      assertThatThrownBy(() -> validate(config)).isInstanceOf(IllegalStateException.class);
+    }
+    var safe =
+        environment(
+            Map.of(
+                "teamflow.origin",
+                "https://teamflow.abhishekjoon.com",
+                "teamflow.secure-cookies",
+                true,
+                "springdoc.api-docs.enabled",
+                false,
+                "springdoc.swagger-ui.enabled",
+                false));
+    safe.setActiveProfiles("supabase", "production");
+    validate(safe);
+  }
+
+  @Test
   void supabaseRequiresManagedAuthAndPublicKey() throws Exception {
     for (var overrides :
         List.<Map<String, Object>>of(

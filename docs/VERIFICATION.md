@@ -61,3 +61,30 @@ The hosted connection was subsequently verified on 12 November 2026 after the us
 Supabase Database and Auth are now enabled in the running native app at http://localhost:5173. Hosted V4 identity mapping applied; health and frontend return 200, a real unknown-account login is rejected with 401, and the private schema remains unavailable to browser API roles. Public API configuration is saved locally and ignored by Git. No hosted test/demo users were inserted. Supabase security advisors returned no findings.
 
 Validation: 36 private-schema backend tests passed with coverage gates; public-schema reports show 33 passed and three private-only skips. All 12 frontend tests, lint/types and production build passed. Auth API/JWT/session scenarios use a controlled HTTP provider and real local PostgreSQL; they are not a claim of successful valid-user hosted authentication. Email callback dashboard configuration and a real signup/recovery journey remain pending. See deployment/SUPABASE.md. Historical sections above describe the earlier database-only stage.
+
+## Production packaging checks — 1 December 2026
+
+The root deployment image recipe combines React and Spring Boot; a standalone jar was built without local Docker. All 38 private-schema backend tests passed with security coverage gates. The actual jar passed loopback checks under supabase,production: database health, SPA shell/assets and deep links, anonymous business API rejection, disabled OpenAPI, and Secure/HttpOnly/SameSite cookies. Eight focused configuration/routing checks also passed. SMTP used the private local Mailpit test adapter; production email delivery and hosted valid-user journeys are not verified. Cloudflare confirms the domain is active and the TeamFlow record is absent. Backend hosting/SMTP choice is pending, so the domain is not live and no paid plan or DNS change was made. See deployment/TEAMFLOW_DOMAIN.md.
+
+## Email callback and quota checks — 1 December 2026
+
+The HTTP regression first reproduced double encoding of `redirect_to`, then passed after the URI fix. Callback tests cover the root return path, StrictMode single exchange, signed-in dashboard routing, password recovery, expired/error links, refusal of implicit URL tokens and workspace-provisioning failures. The frontend passed 16 tests plus lint, type checking and production build.
+
+After the reported resend failure, Supabase Auth logs confirmed `over_email_send_rate_limit`. New tests verify a specific quota message without raw provider details, safe handling of malformed errors, and unchanged verification cookies after rejected signup/resend/recovery requests. All 42 private-schema backend tests passed with zero failures/errors/skips and security coverage gates. The native backend was rebuilt and restarted; no Docker was used.
+
+The controlled Auth fixture and local PostgreSQL checks do not establish real inbox delivery. Supabase Auth SMTP configuration and the hosted email-to-dashboard journey remain pending; see deployment/EMAIL_DELIVERY.md. The requested Supabase-only backend migration and public domain deployment also remain outstanding.
+
+## Supabase replacement backend — 1 December 2026
+
+The backend migration is now implemented and deployed. The preceding outstanding-migration statement is historical. Supabase migration history records `20261201092900_edge_backend`; Edge Function `teamflow-api` version 2 is active. The 15 existing application/migration tables remain. Public frontend/domain activation remains pending.
+
+Observed validation:
+
+- **87 passing assertions** against a disposable native PostgreSQL database initialized from `supabase/baseline.sql` plus the actual incremental migration. Coverage includes tenant/parent denial, private lists, role ceilings, owner rules, task versions/order, search, comments, audits, notifications, delivery token access/scrubbing, legacy ID adoption, account/session rejection and eight separate-connection concurrent task creations. The harness also imports the actual Edge handler and exercises HTTP sign-in, cookie creation, default workspace, projects, tasks, dashboard, refresh and cross-tenant denial with a controlled Auth provider and real SQL.
+- **11 passing Deno tests**, including once-encoded redirects, browser PKCE state, recovery separation, quota handling, empty request streams, Origin/CSRF checks, anonymous denial, error sanitization, bounded bodies, logout and invitation delivery success/outage privacy.
+- **16 passing frontend tests**, plus lint, type checking and production build.
+- Hosted Edge health **200**, anonymous business requests **401**, missing identity at the database entry point **401**, foreign-Origin mutation **403**, and unauthenticated empty-body refresh through the real local proxy **401**.
+- Hosted grants: authenticated RPC execution allowed; anonymous RPC execution, direct private schema access, internal helper execution and outbox reads denied. Supabase security/performance/health issue checks completed with no new database findings. The existing [leaked-password-protection warning](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) remains unchanged.
+- Native launcher switched to the deployed function, stopped the recorded Java/Mailpit processes, and served the frontend/API at localhost:5173. Port 8080 was not listening after the switch. No Docker was used.
+
+These checks do not establish successful valid-user hosted email delivery, production HTTPS cookie behavior or full browser journeys against the replacement backend. Supabase Auth SMTP and invitation sender secrets are pending; the frontend is local and the requested public domain is not active. Historical Java/Compose browser runs are not evidence of new-backend browser coverage. See deployment/SUPABASE_BACKEND.md for setup, test commands and launch requirements.

@@ -70,6 +70,29 @@ public class OrganizationService {
   }
 
   @Transactional
+  public Organization defaultWorkspace(UUID user) {
+    // Serialize first-workspace provisioning for concurrent verification callbacks.
+    String name =
+        db.sql("SELECT name FROM users WHERE id=:user AND enabled FOR UPDATE")
+            .param("user", user)
+            .query(String.class)
+            .optional()
+            .orElseThrow(ApiException::unauthenticated);
+    var existing =
+        db.sql(
+                "SELECT o.id FROM organizations o JOIN organization_members m ON"
+                    + " m.organization_id=o.id WHERE m.user_id=:user AND o.archived_at IS NULL"
+                    + " ORDER BY o.created_at,o.id LIMIT 1")
+            .param("user", user)
+            .query(UUID.class)
+            .optional();
+    if (existing.isPresent()) return get(user, existing.get());
+    String workspaceName = name.trim() + "'s workspace";
+    if (workspaceName.length() > 100) workspaceName = workspaceName.substring(0, 100);
+    return create(user, workspaceName, "");
+  }
+
+  @Transactional
   public Organization update(UUID user, UUID org, String name, String description, String logoUrl) {
     access.lock(org);
     access.require(user, org, Permission.MANAGE_ORGANIZATION);

@@ -1,5 +1,7 @@
 # Local Windows development without Docker
 
+For the active Supabase-only backend, use `start.bat` and [SUPABASE_BACKEND.md](SUPABASE_BACKEND.md). It starts only React/Vite. The Java/PostgreSQL/Mailpit instructions below describe the retained legacy mode.
+
 Run Spring Boot with Java and the React Vite development server with Node. PostgreSQL and Mailpit also run as local Windows processes. Docker is not involved in this mode.
 
 This machine's portable dependencies are installed under the ignored `.tools/native` directory:
