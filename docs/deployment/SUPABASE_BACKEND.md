@@ -77,9 +77,9 @@ Database tests require a native local PostgreSQL server on `127.0.0.1:5432`. On 
 
 The harness exercises the actual migrated functions and actual Edge HTTP handler with controlled Auth responses and real PostgreSQL. These are not valid-user hosted email tests. Existing Java/Compose browser tests are historical coverage and do not establish browser behavior against the replacement backend.
 
-## Next: publish the frontend
+## Published frontend
 
-The backend is deployed. The public React application and `teamflow.abhishekjoon.com` have not been activated yet. The frontend host must serve the SPA and proxy `/api/v1/*` to `https://wuysvrufsnwyivqegfab.supabase.co/functions/v1/teamflow-api/*`, preserving Authorization, cookies, Origin and all Set-Cookie headers. A static upload alone does not provide this API proxy. Keep the API target fixed server-side.
+The public React application is live at https://teamflow.abhishekjoon.com on Cloudflare Workers Static Assets. Its Worker proxies `/api/v1/*` to `https://wuysvrufsnwyivqegfab.supabase.co/functions/v1/teamflow-api/*`, preserving Authorization, cookies, Origin and all Set-Cookie headers. The API target is fixed server-side. HTTP redirects to HTTPS only for the TeamFlow hostname.
 
 Before public signup, configure Auth SMTP and invitation sender secrets. Set Supabase Auth Site URL to `https://teamflow.abhishekjoon.com` and allow the exact signup/recovery callbacks for that HTTPS origin. Verify fresh email confirmation → signed-in dashboard, reload, logout, password recovery and two-account tenant isolation on the hosted frontend. The local wildcard redirects are development settings only.
 
