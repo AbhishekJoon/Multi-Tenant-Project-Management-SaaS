@@ -16,6 +16,7 @@ function fixture() {
   const calls: { url: URL; body: Record<string, unknown>; auth: string | null }[] = [];
   let limited = false;
   let rawFailure = false;
+  let rejected = false;
   const handle = createHandler({
     url: 'http://127.0.0.1:9999',
     publicKey: 'sb_publishable_test',
@@ -25,8 +26,14 @@ function fixture() {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       calls.push({ url, body, auth: new Headers(init?.headers).get('Authorization') });
       if (rawFailure) return Response.json({ message: 'private SQL detail' }, { status: 500 });
+      if (url.pathname === '/auth/v1/otp') {
+        return Response.json({ error_code: 'otp_disabled' }, { status: 422 });
+      }
+      if (rejected && url.pathname === '/auth/v1/resend') {
+        return Response.json({ error_code: 'email_provider_disabled' }, { status: 400 });
+      }
       if (
-        limited && ['/auth/v1/otp', '/auth/v1/signup', '/auth/v1/recover'].includes(url.pathname)
+        limited && ['/auth/v1/resend', '/auth/v1/signup', '/auth/v1/recover'].includes(url.pathname)
       ) {
         return Response.json({
           error_code: 'over_email_send_rate_limit',
@@ -80,6 +87,9 @@ function fixture() {
     fail: () => {
       rawFailure = true;
     },
+    rejectResend: () => {
+      rejected = true;
+    },
   };
 }
 Deno.test('signup uses once-encoded callback and HttpOnly PKCE cookies', async () => {
@@ -99,6 +109,34 @@ Deno.test('signup uses once-encoded callback and HttpOnly PKCE cookies', async (
     ),
     true,
   );
+});
+Deno.test('confirmation resend works without passwordless OTP and binds the email to PKCE', async () => {
+  const f = fixture();
+  const r = await f.request('/auth/resend-confirmation', { email: user.email });
+  equal(r.status, 202);
+  equal(f.calls.length, 1);
+  equal(f.calls[0].url.pathname, '/auth/v1/resend');
+  equal(f.calls[0].url.searchParams.get('redirect_to'), origin + '/auth/callback?flow=signup');
+  equal(f.calls[0].body.type, 'signup');
+  equal(f.calls[0].body.code_challenge_method, 's256');
+  equal(f.calls[0].body.create_user, undefined);
+  const cookie = r.headers.getSetCookie().find((c) => c.startsWith('tf_signup_verifier='));
+  if (!cookie) throw new Error('Missing signup verifier');
+  const verifier = cookie.split(';')[0].slice('tf_signup_verifier='.length);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const expected = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  equal(f.calls[0].body.code_challenge, expected);
+});
+Deno.test('rejected confirmation resend does not report success or replace PKCE state', async () => {
+  const f = fixture();
+  f.rejectResend();
+  const r = await f.request('/auth/resend-confirmation', { email: user.email }, {
+    Cookie: 'tf_signup_verifier=old; tf_email_flow=signup',
+  });
+  equal(r.status, 400);
+  equal(r.headers.getSetCookie(), []);
+  equal((await r.json()).detail.includes('email_provider_disabled'), false);
 });
 Deno.test('quota errors preserve browser state and hide provider details', async () => {
   const f = fixture();

@@ -445,23 +445,19 @@ export function createHandler(config: Config) {
             recipient = String(object(await profile(token)).email);
           } else recipient = email(body);
           const codeVerifier = verifier();
-          try {
-            await auth(
-              (recovery ? '/recover' : '/otp') + '?redirect_to=' +
-                encodeURIComponent(`${origin}/auth/callback?flow=${flow}`),
-              'POST',
-              {
-                email: recipient,
-                code_challenge: await challenge(codeVerifier),
-                code_challenge_method: 's256',
-                ...(!recovery ? { create_user: false } : {}),
-              },
-            );
-          } catch (error) {
-            if (!(error instanceof Problem) || error.status !== 400) {
-              throw error; /* avoid account enumeration */
-            }
-          }
+          // Signup confirmation is separate from passwordless sign-in, which may be disabled.
+          // Supabase returns success for unknown/already-confirmed accounts without sending mail.
+          await auth(
+            (recovery ? '/recover' : '/resend') + '?redirect_to=' +
+              encodeURIComponent(`${origin}/auth/callback?flow=${flow}`),
+            'POST',
+            {
+              email: recipient,
+              code_challenge: await challenge(codeVerifier),
+              code_challenge_method: 's256',
+              ...(!recovery ? { type: 'signup' } : {}),
+            },
+          );
           cookie('tf_' + flow + '_verifier', codeVerifier, 3600);
           cookie('tf_email_flow', flow, 3600);
           return send(null, path === '/auth/resend-verification' ? 204 : 202);

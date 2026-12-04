@@ -121,7 +121,7 @@ export default function AuthPage({ mode }: { mode: string }) {
                   }>(`/auth/${mode}`, "POST", values, false);
                   if (result.confirmationRequired) {
                     setMessage(
-                      "Check your email and open the confirmation link in this browser. You will be signed in and taken to your dashboard automatically.",
+                      "If this address needs confirmation, check your email and open the link in this browser to continue to your dashboard. If you already confirmed your account, sign in instead.",
                     );
                     return;
                   }

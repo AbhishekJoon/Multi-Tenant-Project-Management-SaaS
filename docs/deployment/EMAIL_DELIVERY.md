@@ -4,6 +4,10 @@ Supabase Auth sends TeamFlow's confirmation, email sign-in and password-reset em
 
 ## Current failure
 
+On 4 December, Auth logs showed duplicate signup attempts for already-confirmed accounts. Those accounts should use **Sign in**; creating the same account again does not send another confirmation. The signup screen uses a conditional message so it does not reveal whether an address has an account.
+
+Confirmation resends use Supabase's `/resend` endpoint with `type: signup` and PKCE. They do not depend on passwordless `/otp`, which was disabled in this project and caused `otp_disabled`. Provider rejection must not report success or replace the browser's existing verification cookies.
+
 Supabase Auth logs returned HTTP 429 with `over_email_send_rate_limit` on 1 December 2026. The rejected request did not send an email. The app now distinguishes this from generic throttling and preserves existing browser verification cookies when the provider rejects an email request.
 
 Supabase's default sender currently allows only project team addresses and two messages per hour. These limits can change. Public signup needs a custom SMTP provider; upgrading the database plan alone does not configure one. See [Supabase SMTP requirements](https://supabase.com/docs/guides/auth/auth-smtp).
@@ -34,7 +38,7 @@ The connected Supabase database tools cannot edit Auth SMTP settings. Configure 
 
 ## Verify once configured
 
-1. Open `http://localhost:5173/resend-confirmation` in the browser where you will open the email. Request one fresh link after the rate limit permits it.
+1. Open `https://teamflow.abhishekjoon.com/resend-confirmation` (or the localhost URL for development) in the browser where you will open the email. For an unconfirmed account, request one fresh link after the rate limit permits it. Already-confirmed accounts should sign in instead.
 2. Check that the provider accepted the message and that it arrived. Open the newest link in that same browser within one hour.
 3. TeamFlow should exchange the PKCE code, establish the session and open `/org/<id>/dashboard`. Existing workspace members use their earliest active workspace; an account without one gets a personal workspace.
 4. Reload the dashboard to check session restoration. Sign out and confirm that protected pages require sign-in again. Password-reset links must open the reset form, rather than an ordinary signed-in dashboard.
